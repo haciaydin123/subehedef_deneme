@@ -47,7 +47,7 @@ def assignment_rows(frame,labels,group,method,mode,model_id):
        'mode':mode,'cluster':int(label),'cluster_id':f'{group}__C{int(label)+1}','model_id':model_id}
        for r,label in zip(frame.to_dict('records'),labels)]
 
-def run(source,config_path,out=None):
+def run(source,config_path,out=None,base_cache=None,package=True):
     started=time.perf_counter();source=Path(source).resolve();config=json.loads(Path(config_path).read_text())
     schema=json.loads((source/'selected_schema.json').read_text());selection=json.loads((source/'manifest.json').read_text())
     if not selection['checks'] or not all(selection['checks'].values()):raise ValueError('Feature selection must be independently verified')
@@ -100,9 +100,8 @@ def run(source,config_path,out=None):
         sample_sets=[np.sort(np.random.default_rng(group_seed+1000+r).choice(len(reference_frame),max(3,int(len(reference_frame)*config['subsample_fraction'])),replace=False)) for r in range(config['subsample_repeats'])]
         for method in config['methods']:
             tick=time.perf_counter()
-            if method=='kprototypes' and (not geometry['numeric'] or not geometry['categorical']):
-                not_applicable.append({'group':group,'method':method,'reason':'K-Prototypes requires both numeric and categorical fields'});continue
-            base,native=fit_base(method,reference_frame,geometry,group_seed,config)
+            previous_hits=base_cache.hits if base_cache is not None else 0
+            base,native=fit_base(method,reference_frame,geometry,group_seed,config,base_cache)
             base_seconds=time.perf_counter()-tick
             if native is not None:np.save(out/'distances'/f'{group_key(group)}__{method}.npy',native)
             options=[]
@@ -113,7 +112,9 @@ def run(source,config_path,out=None):
                 model_id,labels=persist(bundle,reference_frame,group,method,'candidate',f'k{k}',reference_frame.__branch)
                 score=partition_score(labels,common,k,config['min_cluster_size'])
                 row={'group':group,'method':method,'k':k,**score,'native_objective':bundle['native_objective'],
+                   'effective_medoid_count':len(bundle['medoid_indices']),
                    'converged':bundle['converged'],'base_fit_seconds':base_seconds,'partition_fit_seconds':bundle['partition_fit_seconds'],
+                   'shared_base_fit_reused':base_cache is not None and base_cache.hits>previous_hits,
                    'model_id':model_id,'model_file':model_id+'.joblib','urf_oob_accuracy':base.get('urf_oob_accuracy'),
                    'encoded_feature_count':base.get('encoded_feature_count'),'effective_mtry':base.get('effective_mtry'),
                    'mtry_basis':base.get('mtry_basis'),'common_evaluation_feature_count':len(evaluation_schema['features'])}
@@ -133,14 +134,14 @@ def run(source,config_path,out=None):
             assignments.extend(assignment_rows(reference_frame,labels,group,method,'frozen',chosen['model_id']))
             for r in range(config['seed_repeats']):
                 seed=group_seed+2000+r;start=time.perf_counter()
-                temp,d=fit_base(method,reference_frame,geometry,seed,config);fitted=fit_partition(temp,d,k,seed,config)
+                temp,d=fit_base(method,reference_frame,geometry,seed,config,base_cache);fitted=fit_partition(temp,d,k,seed,config)
                 mid,lab=persist(fitted,reference_frame,group,method,'seed',f'seed{r}',reference_frame.__branch)
                 sensitivity.append({'group':group,'method':method,'case':'seed','repeat':r,'model_id':mid,
                    'train_size':len(reference_frame),'seed':seed,'seconds':time.perf_counter()-start,
                    **stability(baseline,pd.DataFrame({'__branch':reference_frame.__branch,'cluster':lab}))})
             for r,indices in enumerate(sample_sets):
                 sample=reference_frame.iloc[indices].reset_index(drop=True);seed=group_seed+3000+r;start=time.perf_counter()
-                temp,d=fit_base(method,sample,geometry,seed,config);fitted=fit_partition(temp,d,k,seed,config)
+                temp,d=fit_base(method,sample,geometry,seed,config,base_cache);fitted=fit_partition(temp,d,k,seed,config)
                 mid,lab=persist(fitted,reference_frame,group,method,'subsample',f'sub{r}',sample.__branch)
                 sensitivity.append({'group':group,'method':method,'case':'subsample','repeat':r,'model_id':mid,
                    'train_size':len(sample),'seed':seed,'seconds':time.perf_counter()-start,
@@ -150,7 +151,7 @@ def run(source,config_path,out=None):
                 frame=panel[panel.__group.eq(group)&panel.__period.eq(period)].sort_values('__branch').reset_index(drop=True)
                 if len(frame)<=k:raise ValueError('Monitoring group too small for selected k')
                 frozen=predict(bundle,frame);assignments.extend(assignment_rows(frame,frozen,group,method,'frozen',chosen['model_id']))
-                start=time.perf_counter();temp,d=fit_base(method,frame,geometry,group_seed,config)
+                start=time.perf_counter();temp,d=fit_base(method,frame,geometry,group_seed,config,base_cache)
                 fitted=fit_partition(temp,d,k,group_seed,config)
                 mid,refit=persist(fitted,frame,group,method,'monthly_refit',f'refit_{period}',frame.__branch)
                 assignments.extend(assignment_rows(frame,refit,group,method,'monthly_refit',mid))
@@ -167,17 +168,22 @@ def run(source,config_path,out=None):
                 lab=predict(bundle,frame)
                 for cluster in range(k):
                     block=frame.iloc[np.flatnonzero(lab==cluster)]
+                    representatives=bundle['representative_branch_ids']
+                    if len(block) and cluster>=len(representatives):raise ValueError('Nonempty cluster has no native representative')
+                    # PAM, yinelenen profillerde istenen k'dan az medoid döndürebilir.
+                    # Boş yuva raporda korunur; k/boyut koşulları bu adayı eler.
+                    representative=representatives[cluster] if cluster<len(representatives) else None
                     for f in schema['fields']:
                         s=block[f['name']]
                         if f['dtype']=='numeric':
                             profiles.append({'group':group,'method':method,'period':period,'cluster':cluster,'cluster_id':f'{group}__C{cluster+1}',
                                 'n':len(block),'feature':f['name'],'dtype':'numeric','median':float(s.median()) if len(s) else None,
                                 'mean':float(s.mean()) if len(s) else None,'p25':float(s.quantile(.25)) if len(s) else None,'p75':float(s.quantile(.75)) if len(s) else None,
-                                'representative_branch_id':bundle['representative_branch_ids'][cluster]})
+                                'representative_branch_id':representative})
                         else:
                             for category,share in s.value_counts(normalize=True).items():profiles.append({'group':group,'method':method,'period':period,'cluster':cluster,
                                 'cluster_id':f'{group}__C{cluster+1}','n':len(block),'feature':f['name'],'dtype':'categorical','category':str(category),'share':float(share),
-                                'representative_branch_id':bundle['representative_branch_ids'][cluster]})
+                                'representative_branch_id':representative})
             for period in [reference]+periods:
                 frame=panel[panel.__group.eq(group)&panel.__period.eq(period)]
                 for name in geometry['numeric']:
@@ -195,14 +201,14 @@ def run(source,config_path,out=None):
         'config_sha256':sha(config_path),'code_hashes':code_hashes,'selected_models':len(selected),'saved_models':len(models),
         'latest_branch_count':int(panel[panel.__period.eq(as_of)].__branch.nunique()),'not_applicable':not_applicable,
         'reference_selection_only':True,'method_switch_automatic':False,'dea_executed':False,'target_allocation_executed':False,
-        'software':{n:importlib.metadata.version(n) for n in ['numpy','pandas','scipy','scikit-learn','kmodes','joblib']},
-        'seconds_before_verification':time.perf_counter()-started,'checks':{}}
+        'software':{n:importlib.metadata.version(n) for n in ['numpy','pandas','scipy','scikit-learn','kmedoids','joblib']},
+        'seconds_before_verification':time.perf_counter()-started,'shared_base_fit_reuse_enabled':base_cache is not None,'checks':{}}
     manifest['artifact_hashes']={str(p.relative_to(out)):sha(p) for p in out.rglob('*') if p.is_file()}
     save(out/'manifest.json',manifest)
     from .verify import verify
     verify(out)
     from .report import report
-    report(out)
+    report(out,package=package)
     save(out.parent/'latest.json',{'run_id':run_id,'path':str(out),'primary_method':config['primary_method']})
     print(f'COMPLETE: {out}',flush=True)
     return out

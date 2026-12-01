@@ -18,7 +18,9 @@ import zipfile
 def project_root(start=None):
     current = Path(start or Path.cwd()).resolve()
     for candidate in [current, *current.parents]:
-        if (candidate / 'python_kodlari/ayarlar').is_dir() and (candidate / 'model_dashboard/dist').is_dir():
+        # Kaynak-kod tesliminde dashboard ve hazır sonuçlar bulunmak zorunda değil.
+        # Kökü hesap modülleri ve notebook yardımcısıyla tanımlıyoruz.
+        if (candidate / 'python_kodlari/ayarlar').is_dir() and (candidate / 'notebooks/jupyter_araclari.py').is_file():
             return candidate
     raise FileNotFoundError('Projenin tamamını indirin ve notebook’u projenin notebooks klasöründen açın.')
 
@@ -72,6 +74,69 @@ def require_files(*paths):
     missing = [str(p) for p in paths if not Path(p).is_file()]
     if missing:
         raise FileNotFoundError('Gerekli dosyalar bulunamadı:\n' + '\n'.join(missing))
+
+
+def preview_available(*paths):
+    """Yalnız hazır sonuç gösterimi için; hesaplama öncesi doğrulama yerine geçmez.
+
+    Kod teslimine veri/model/sonuç eklenmez. Henüz çalıştırılmamış aşamanın
+    gösterimini atlamak normaldir. Açılmış bir koşunun bozuk/eksik sonucu ise
+    result_path içinde hata olmaya devam eder; başka koşuyla tamamlanmaz.
+    """
+    missing = [str(p) for p in paths if not Path(p).is_file()]
+    if missing:
+        print('Hazır veri/sonuç bulunmadığı için bu gösterim atlandı:')
+        print('\n'.join(missing))
+        print('Bu bir model kalite sonucu değildir. Girdileri bağlayıp ilgili aşamayı çalıştırın.')
+    return not missing
+
+
+def input_frame(dataframe, path, *, label, required=False, **csv_options):
+    """Sorgu DataFrame'ini veya mevcut CSV'yi al; veri türetme/doldurma yapma.
+
+    DataFrame verilirse dosyaya bakılmaz ve çağıranın tablosu değiştirilmez.
+    Kimlik, tarih, kapsam ve bakiye doğrulaması ilgili iş modülünün görevidir.
+    required=True hesaplama istendiğinde eksik girdiyi kesin olarak durdurur.
+    """
+    import pandas as pd
+    if dataframe is not None:
+        if not isinstance(dataframe, pd.DataFrame):
+            raise TypeError(f'{label}: pandas DataFrame bekleniyor.')
+        print(f'{label}: sorgu/DataFrame kaynağı kullanılıyor.')
+        return dataframe.copy(deep=True)
+    if path is not None and Path(path).is_file():
+        print(f'{label}: dosya kaynağı kullanılıyor: {path}')
+        return read_table(path, **csv_options)
+    message = f'{label}: DataFrame bağlayın veya geçerli kaynak dosyası belirtin.'
+    if required:
+        raise FileNotFoundError(message)
+    print(message + ' Henüz veri okunmadı; örnek kayıt üretilmedi.')
+    return None
+
+
+def stage_frame(dataframe, *, label):
+    """Dosya alan mevcut CLI'ye sorgu tablosunu yeni bir yerel girdiyle bağla.
+
+    Bu fonksiyon yalnız I/O yapar; alan seçmez, bakiye yuvarlamaz, şube süzmez.
+    Her çağrı benzersiz klasör açar; eski girdiler ezilmez. Bağlantı nesnesi veya
+    parola almaz. Gerçek veri bu yerel çıktıda kalır ve Git'e eklenmemelidir.
+    """
+    import hashlib
+    import pandas as pd
+    if not isinstance(dataframe, pd.DataFrame) or dataframe.empty:
+        raise ValueError(f'{label}: boş olmayan pandas DataFrame gerekli.')
+    if not dataframe.columns.is_unique:
+        raise ValueError(f'{label}: mükerrer sütun adları var.')
+    folder = fresh_run('sorgu_girdileri')
+    folder.mkdir()
+    target = folder / 'source.csv'
+    # Decimal/parasal dizgeler korunur. Burada sessiz bir iki-hane yuvarlaması yoktur.
+    dataframe.to_csv(target, index=False, encoding='utf-8-sig')
+    manifest = {'label': label, 'rows': len(dataframe), 'columns': list(dataframe.columns),
+                'source_sha256': hashlib.sha256(target.read_bytes()).hexdigest(),
+                'business_validation': 'delegated_to_common_business_module'}
+    (folder / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+    return target
 
 
 def read_table(path, **kwargs):
@@ -165,11 +230,40 @@ def extract_bundle(filename):
     return children[0] if len(children) == 1 and children[0].is_dir() else target
 
 
-def current_decision():
+def scoped_configuration():
+    """Yeni kapsam yapılandırması; toplam-şube kararını yeni kapsama taşımayın."""
+    return (project_root() / 'python_kodlari/ayarlar/hp_gst_gst2.json').is_file()
+
+
+def scoped_run_matches_configuration(run,config=None):
+    """Eski birleşik-coğrafya seçimini yeni bağımsız coğrafya kararı sayma."""
+    if run is None:return False
+    current=read_json(config or project_root()/'python_kodlari/ayarlar/hp_gst_gst2.json')
+    frozen=read_json(Path(run)/'policy.json');manifest=read_json(Path(run)/'manifest.json')
+    return (all(frozen.get(k)==current.get(k) for k in ['version','dimensions','keys','business_scope'])
+            and (current['version']==1 or manifest.get('geographic_parameter_selection')=='independent'))
+
+
+def current_decision(allow_legacy=False):
+    if scoped_configuration() and not allow_legacy:
+        run = latest_run('hp_gst_gst2_kumeleme')
+        if run is not None:
+            decision = read_json(run / 'decision.json')
+            if not scoped_run_matches_configuration(run):
+                return {'status':'not_run_for_current_scope','selected':None,'selected_method':None,
+                        'scope_mode':'il_hp_gst_gst2','historical_run_id':run.name,
+                        'historical_decision':decision,'legacy_aggregate_selection_disabled':True}
+            mode='il_hp_gst_gst2' if read_json(run/'policy.json')['version']==2 else 'hp_gst_gst2'
+            return {**decision, 'selected': None, 'scope_mode': mode,
+                    'legacy_aggregate_selection_disabled': True}
+        return {'status': 'not_run', 'selected': None, 'scope_mode': 'il_hp_gst_gst2',
+                'legacy_aggregate_selection_disabled': True}
     return read_json(result_path('otomatik_kumeleme', 'decision.json', 'auto_cluster_decision.json'))
 
 
-def qualified_selection():
+def qualified_selection(allow_legacy=False):
+    if scoped_configuration() and not allow_legacy:
+        return None
     run = latest_run('otomatik_kumeleme')
     if run is None or not read_json(run / 'decision.json').get('selected'):
         return None

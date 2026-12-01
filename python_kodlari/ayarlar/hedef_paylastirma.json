@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "closure_fraction": "0.50",
+  "bank_target_role": "minimum",
+  "scaling": "up_only",
+  "negative_gap_policy": "zero_for_allocation_preserve_raw",
+  "projection_tolerance_tl": "0.01"
+}

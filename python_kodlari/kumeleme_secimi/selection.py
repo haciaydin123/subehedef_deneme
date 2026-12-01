@@ -49,6 +49,8 @@ def monthly_metrics(monthly, method, periods, counts):
 def score_candidate(case, selected, monthly, sensitivity, method, config, repeats):
     counts=case['group_counts']; rows=[r for r in selected if r['method']==method]
     result={k:case[k] for k in ['case_id','feature_ratio','feature_count','bank_clusters','k_by_group']}
+    for key in ['feature_profile','feature_profile_label']:
+        if key in case:result[key]=case[key]
     result.update(candidate_id=case['case_id']+'::'+method,method=method,applicable=bool(rows),qualified=False,score=None,gates=[],metrics={},group_quality=[])
     if not rows:
         result['reasons']=['Karma sayısal/kategorik girdi yok; yöntem bu senaryoda uygulanamaz.'];return result
@@ -90,7 +92,7 @@ def score_candidate(case, selected, monthly, sensitivity, method, config, repeat
 
 
 def choose(candidates,config):
-    eligible=sorted((c for c in candidates if c['qualified'] and c['score'] is not None),key=lambda c:(-c['score'],c['bank_clusters'],c['feature_count'],c['candidate_id']))
+    eligible=sorted((c for c in candidates if c['qualified'] and c['score'] is not None and (not config.get('required_method') or c['method']==config['required_method'])),key=lambda c:(-c['score'],c['bank_clusters'],c['feature_count'],c['candidate_id']))
     if not eligible:return {'status':'no_qualified_model','selected':None,'reason':'Hiçbir aday bütün pilot kalite ve boyut koşullarını sağlamadı.'}
     best=eligible[0];current=next((c for c in eligible if c['candidate_id']==config.get('incumbent')),None)
     winner=best;reason='highest_qualified_score'

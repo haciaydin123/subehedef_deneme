@@ -1,0 +1,7 @@
+{
+  "seed": 20261124,
+  "threads": 2,
+  "trials_per_cell": 24,
+  "budget_seconds_per_cell": 20,
+  "algorithms": ["lightgbm", "random_forest", "catboost"]
+}

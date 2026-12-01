@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "dimensions": {"il_ayrimi": "buyuk_sehir_grubu", "hp": "hp", "gst": "gst", "gst2": "gst2"},
+  "keys": {"branch": "sube_id", "period": "donem", "group": "buyuk_sehir_grubu"},
+  "business_scope": {"column": "is_birimi", "value": "BIREYSEL"},
+  "scope_cluster_counts": [2, 3, 4, 5, 6, 7, 8],
+  "technical_scope_cluster_counts": [2],
+  "common_method_weighting": "reference_branch_count",
+  "value_column": "gerceklesme_ort_bakiye_tl",
+  "branch_master": "../../outputs/banka_test_verisi_v4/subeler.csv",
+  "feature_config": "dinamik_v4.json",
+  "grid_config": "kumeleme.json",
+  "selection_config": "otomatik_kumeleme.json",
+  "profile": "full",
+  "workers": 3,
+  "preview_method": "urf_kmedoids",
+  "synthetic_products": [
+    {"gst": "TL_VADESIZ_ORT", "gst2": "TL_VADESIZ", "source": "tl_vadesiz_ort_bakiye_tl", "bank_field": "tl_vadesiz_ort_bakiye_tl"},
+    {"gst": "TL_VADELI_ORT", "gst2": "TL_VADELI", "source": "tl_vadeli_ort_bakiye_tl", "bank_field": "tl_vadeli_ort_bakiye_tl"},
+    {"gst": "KREDI_ORT", "gst2": "IHTIYAC", "source": "ihtiyac_kredi_ort_bakiye_tl", "bank_field": "kredi_ort_bakiye_tl"},
+    {"gst": "KREDI_ORT", "gst2": "KONUT", "source": "konut_kredi_ort_bakiye_tl", "bank_field": "kredi_ort_bakiye_tl"},
+    {"gst": "KREDI_ORT", "gst2": "TASIT", "source": "tasit_kredi_ort_bakiye_tl", "bank_field": "kredi_ort_bakiye_tl"},
+    {"gst": "KREDI_ORT", "gst2": "KMH", "source": "kmh_ort_bakiye_tl", "bank_field": "kredi_ort_bakiye_tl"}
+  ]
+}

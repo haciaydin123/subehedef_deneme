@@ -1,10 +1,26 @@
 """Fixed-reference mixed-data geometry, authentic URF proximity and PAM."""
 import time
+import hashlib
+import json
 import numpy as np
+import kmedoids
+import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
-from kmodes.kprototypes import KPrototypes
 
-METHODS={'urf_kmedoids':'URF + K-Medoids','gower_kmedoids':'Gower + K-Medoids','kprototypes':'K-Prototypes'}
+METHODS={'urf_kmedoids':'URF + K-Medoids','gower_kmedoids':'Gower + K-Medoids'}
+
+class BaseFitCache:
+    """Reuse only identical reference/seed/sample fits across different k values."""
+    def __init__(self):
+        self.values={};self.hits=0;self.misses=0
+
+    def key(self,method,frame,geometry,seed,settings):
+        columns=['__branch','__period']+geometry['features']
+        values=pd.util.hash_pandas_object(frame[columns],index=False).to_numpy().tobytes()
+        definition={'method':method,'geometry':geometry,'seed':int(seed),'forest':settings['forest'],
+                    'mtry_ratio':settings.get('mtry_ratio'),'threads':settings['threads'],
+                    'dtypes':frame[columns].dtypes.astype(str).tolist()}
+        return hashlib.sha256(json.dumps(definition,sort_keys=True).encode()+values).hexdigest()
 
 def fit_geometry(frame,schema):
     numeric=[n for n in schema['features'] if schema['transformer']['columns'][n]['dtype']=='numeric']
@@ -54,36 +70,30 @@ def proximity_distance(leaves_a,leaves_b):
     return np.sqrt(np.maximum(0,1-proximity/leaves_a.shape[1]))
 
 def pam(distance,k,seed,starts=3,max_iter=50):
-    n=len(distance)
+    distance=np.ascontiguousarray(distance,dtype=np.float64);n=len(distance)
     if not 1<k<n:raise ValueError('PAM requires 1 < k < n')
-    if not np.isfinite(distance).all() or not np.allclose(distance,distance.T) or not np.allclose(np.diag(distance),0):raise ValueError('Invalid pairwise distance matrix')
+    if distance.shape!=(n,n) or not np.isfinite(distance).all() or (distance<0).any() or not np.allclose(distance,distance.T) or not np.allclose(np.diag(distance),0):raise ValueError('Invalid pairwise distance matrix')
+    if starts<1 or max_iter<1:raise ValueError('Positive starts and max_iter are required')
     rng=np.random.default_rng(seed);best=None
     for start in range(starts):
-        if start==0:
-            chosen=[int(np.argmin(distance.sum(axis=0)))];current=distance[:,chosen].min(axis=1)
-            while len(chosen)<k:
-                options=[i for i in range(n) if i not in chosen]
-                selected=min(options,key=lambda i:(np.minimum(current,distance[:,i]).sum(),i))
-                chosen.append(selected);current=np.minimum(current,distance[:,selected])
-        else:chosen=rng.choice(n,k,replace=False).tolist()
-        chosen=sorted(chosen);cost=float(distance[:,chosen].min(axis=1).sum());converged=False
-        for iteration in range(max_iter):
-            proposal=None
-            for pos in range(k):
-                for candidate in range(n):
-                    if candidate in chosen:continue
-                    swapped=sorted(chosen[:pos]+chosen[pos+1:]+[candidate])
-                    new_cost=float(distance[:,swapped].min(axis=1).sum())
-                    if new_cost<cost-1e-12 and (proposal is None or (new_cost,swapped)<proposal):proposal=(new_cost,swapped)
-            if proposal is None:converged=True;break
-            cost,chosen=proposal
-        item=(cost,chosen,converged)
+        initial=k if start==0 else np.asarray(sorted(rng.choice(n,k,replace=False).tolist()),dtype=np.uintp)
+        result=kmedoids.pam(distance,initial,max_iter=max_iter,init='build',random_state=int(seed) if start==0 else None)
+        chosen=sorted(int(i) for i in result.medoids)
+        if not chosen or len(chosen)>k or len(set(chosen))!=len(chosen) or min(chosen)<0 or max(chosen)>=n:
+            raise ValueError('Invalid native PAM medoid indices')
+        cost=float(distance[:,chosen].min(axis=1).sum())
+        if not np.isclose(cost,result.loss,rtol=1e-10,atol=1e-10):raise ValueError('Native PAM loss does not match medoid distances')
+        item=(cost,chosen,bool(result.n_iter<max_iter))
         if best is None or (cost,chosen)<(best[0],best[1]):best=item
     cost,chosen,converged=best
     labels=np.argmin(distance[:,chosen],axis=1)
-    return {'medoid_indices':chosen,'labels':labels,'cost':cost,'converged':converged}
+    return {'medoid_indices':chosen,'labels':labels,'cost':cost,'converged':converged,'backend':'kmedoids.pam'}
 
-def fit_base(method,frame,geometry,seed,settings):
+def fit_base(method,frame,geometry,seed,settings,cache=None):
+    key=cache.key(method,frame,geometry,seed,settings) if cache is not None else None
+    if cache is not None and key in cache.values:
+        cache.hits+=1
+        return cache.values[key]
     num,cat=normalize(frame,geometry)
     base={'method':method,'geometry':geometry,'reference_branch_ids':frame['__branch'].astype(str).tolist(),
           'fit_period':str(frame['__period'].iloc[0]),'seed':int(seed)}
@@ -102,37 +112,22 @@ def fit_base(method,frame,geometry,seed,settings):
             effective_mtry=int(forest.estimators_[0].max_features_),mtry_basis='post_encoding_columns')
         distance=proximity_distance(leaves,leaves)
     elif method=='gower_kmedoids':distance=gower(num,cat,num,cat)
-    elif method=='kprototypes':
-        if not num.shape[1] or not cat.shape[1]:raise ValueError('K-Prototypes needs both numeric and categorical fields')
-        distance=None
     else:raise ValueError(method)
     base.update(reference_numeric=num,reference_categorical=cat)
+    if cache is not None:
+        cache.misses+=1;cache.values[key]=(base,distance)
     return base,distance
 
 def fit_partition(base,distance,k,seed,settings):
     tick=time.perf_counter();bundle=dict(base);bundle['k']=int(k);method=base['method']
     if method in {'urf_kmedoids','gower_kmedoids'}:
         found=pam(distance,k,seed,settings['starts'],settings['pam_max_iter'])
-        chosen=found['medoid_indices'];bundle.update(medoid_indices=chosen,native_objective=found['cost'],converged=found['converged'])
+        chosen=found['medoid_indices'];bundle.update(medoid_indices=chosen,native_objective=found['cost'],converged=found['converged'],medoid_backend=found['backend'])
         bundle['medoid_numeric']=base['reference_numeric'][chosen];bundle['medoid_categorical']=base['reference_categorical'][chosen]
         if method=='urf_kmedoids':bundle['medoid_leaves']=base['reference_leaves'][chosen]
         bundle['representative_branch_ids']=[base['reference_branch_ids'][i] for i in chosen]
     else:
-        num,cat=base['reference_numeric'],base['reference_categorical'];matrix=np.column_stack([num.astype(object),cat])
-        model=KPrototypes(n_clusters=k,init='Huang',n_init=settings['starts'],max_iter=settings['kprototypes_max_iter'],
-           gamma=settings['gamma'],random_state=seed,n_jobs=1,verbose=0)
-        labels=model.fit_predict(matrix,categorical=list(range(num.shape[1],matrix.shape[1])))
-        bundle.update(prototype_model=model,native_objective=float(model.cost_),converged=bool(model.n_iter_<settings['kprototypes_max_iter']))
-        representatives=[]
-        for cluster in range(k):
-            ids=np.flatnonzero(labels==cluster)
-            if not len(ids):representatives.append(None);continue
-            # Actual branch representative, not the synthetic numeric/categorical prototype.
-            center_num=model.cluster_centroids_[cluster,:num.shape[1]].astype(float)
-            center_cat=model.cluster_centroids_[cluster,num.shape[1]:].astype(str)
-            costs=((num[ids]-center_num)**2).sum(axis=1)+settings['gamma']*(cat[ids]!=center_cat).sum(axis=1)
-            representatives.append(base['reference_branch_ids'][int(ids[int(np.argmin(costs))])])
-        bundle['representative_branch_ids']=representatives
+        raise ValueError('Unsupported active method: '+str(method))
     bundle['partition_fit_seconds']=time.perf_counter()-tick
     return bundle
 
@@ -142,5 +137,4 @@ def predict(bundle,frame):
         leaves=bundle['forest'].apply(onehot(num,cat,bundle['geometry']))
         return proximity_distance(leaves,bundle['medoid_leaves']).argmin(axis=1)
     if bundle['method']=='gower_kmedoids':return gower(num,cat,bundle['medoid_numeric'],bundle['medoid_categorical']).argmin(axis=1)
-    matrix=np.column_stack([num.astype(object),cat])
-    return bundle['prototype_model'].predict(matrix,categorical=list(range(num.shape[1],matrix.shape[1])))
+    raise ValueError('Unsupported active method: '+str(bundle['method']))

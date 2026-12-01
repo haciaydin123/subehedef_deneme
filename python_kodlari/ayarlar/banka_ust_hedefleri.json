@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "input": {
+    "path": "outputs/banka_test_verisi_v4/sube_model_girdileri_aylik.csv",
+    "kind": "realized_monthly_average",
+    "period_column": "donem",
+    "branch_column": "sube_id",
+    "business_unit_column": "is_birimi",
+    "business_unit": "BIREYSEL",
+    "group_column": "buyuk_sehir_grubu",
+    "allowed_groups": ["UC_BUYUK_IL", "DIGER_ILLER"]
+  },
+  "branch_scope": {
+    "path": "outputs/banka_test_verisi_v4/subeler.csv",
+    "branch_column": "sube_id",
+    "description": "Referans ayda kapsanması gereken bütün bireysel şubeler. Gerçek veride bu liste referans aya göre güncellenir."
+  },
+  "reference_period": "latest",
+  "target_period": "next",
+  "indicators": [
+    {"code": "TL_VADESIZ_ORT", "name": "TL vadesiz mevduat ortalaması", "field": "tl_vadesiz_ort_bakiye_tl", "growth_rate": "0.15"},
+    {"code": "TL_VADELI_ORT", "name": "TL vadeli mevduat ortalaması", "field": "tl_vadeli_ort_bakiye_tl", "growth_rate": "0.10"},
+    {"code": "BIREYSEL_KREDI_ORT", "name": "Bireysel kredi ortalaması", "field": "kredi_ort_bakiye_tl", "growth_rate": "0.05"}
+  ]
+}

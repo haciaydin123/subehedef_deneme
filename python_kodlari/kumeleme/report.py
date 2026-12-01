@@ -6,7 +6,7 @@ from zipfile import ZipFile,ZIP_DEFLATED
 from .models import METHODS
 from .study import save
 
-def report(out):
+def report(out,package=True):
     out=Path(out);m=json.loads((out/'manifest.json').read_text());assert m['checks'] and all(m['checks'].values())
     selected=json.loads((out/'selected.json').read_text());monthly=json.loads((out/'monthly.json').read_text())
     sensitivity=json.loads((out/'sensitivity.json').read_text());config=json.loads((out/'config.json').read_text())
@@ -30,7 +30,7 @@ def report(out):
         data[name]=json.loads((out/(name+'.json')).read_text())
     save(out/'report.json',data);save(out/'summary.json',summary)
     lines=['# Şube kümeleme karşılaştırması','',
-      '**Ana yöntem URF + K-Medoids olarak korunmuştur.** Alternatifler Gower + K-Medoids ve K-Prototypes. Otomatik yöntem değişimi yapılmadı.',
+      '**Başlangıç referansı URF + K-Medoids.** Alternatif Gower + K-Medoids. Her ikisi kmedoids.pam kullanır; ana model ayrıca kalite politikasından seçilir.',
       f'Referans: {m["reference_period"]}; izleme: {", ".join(m["monitoring_periods"])}; ortak {m["feature_count"]} alan; son ay {m["latest_branch_count"]} şube.',
       'İstanbul/Ankara/İzmir ve diğer iller ayrı çalışılır. Aynı şube kümeleri üç üretim göstergesi için ortaktır.',
       '', '| Grup | Yöntem | k | Referans büyüklükleri | Ortak Gower silhouette | Aylık yeniden kümeleme ARI | Alt örneklem ARI |',
@@ -77,7 +77,8 @@ sonrası sütun sayısına uygulanır: max(1, floor(oran × P_encoded)). Gerçek
 isimleri ve effective_mtry her native pakette saklanır; her ağacın max_features_
 değeri doğrulanır. Kategorik dummy ve sayısal kolonlar bu sayımın içindedir.
 
-PAM: greedy BUILD başlangıcı ve ek rastgele başlangıçlar; her adımda toplam en
+PAM: kmedoids kütüphanesinin native PAM uygulaması; BUILD başlangıcı ve ek
+rastgele başlangıçlar. Her adımda toplam en
 yakın medoid uzaklığını azaltan en iyi tek SWAP uygulanır. Gerçek gözlemler medoid
 olur. Bu yerel optimizasyondur; genel optimum garantisi yoktur. Medoidler referans
 ayının profilleridir; aynı şubenin sonraki ay profiliyle sessizce değiştirilmez.
@@ -86,13 +87,8 @@ ayının profilleridir; aynı şubenin sonraki ay profiliyle sessizce değiştir
 
 Gower: normalize sayısal mutlak fark ve kategorik eşleşmeme göstergesinin alanlar
 üzerinde eşit ağırlıklı ortalaması. Aynı PAM uygulamasına verilir.
-K-Prototypes: kmodes paketinin Huang başlangıcı, sayısal karesel fark + gamma
-çarpı kategorik eşleşmeme maliyeti. Gamma={config['gamma']}, başlangıç sayısı
-{config['starts']}; sayısal ve kategorik ağırlık duyarlılığı henüz ayrıca aranmadı.
-Yalnızca sayısal veya yalnızca kategorik şemada bu aday uygulanamaz olarak raporlanır.
-K-Prototypes temsilci şubesi prototipe en yakın gerçek şubedir; prototipin kendisi
-gerçek şube olmak zorunda değildir. Sayısal/kategorik olmayan algoritmayla gizli
-bir ikame yapılmaz.
+K-Prototypes aktif yöntem setinde yoktur. Sayısal ve kategorik alanlar Gower
+uzaklığıyla, URF tarafında kodlama sonrası yaprak benzerliğiyle ele alınır.
 
 ## k ve boyut kontrolü
 
@@ -131,7 +127,7 @@ her model bütün referans şubelerini yeniden atar. Aynı alt örneklem indeksl
 bütün yöntemlerde kullanılır; ölçekler burada da dondurulmuştur. Bu tam preprocessing
 belirsizliğini ölçmez. Native modeller, eğitim şube kimlikleri ve atamalar saklanır.
 
-Yöntem değişimi otomatik değildir: ana yöntem URF + K-Medoids kalır. Alternatifler
+Kaynak gridde başlangıç referansı URF + K-Medoids olarak korunur. Alternatif
 aynı aday setinde karşılaştırılır. Minimum küme büyüklüğü, iş profilleri, aylık ve
 alt örneklem kararlılığı birlikte değerlendirilir. İş grupları ve mesafe varsayımları
 DEA için benzer üretim koşullarını garanti etmez. Veri sentetik, izleme ayları daha
@@ -158,7 +154,7 @@ bu çalışma herhangi bir şubeye hedef yazmaz.
 Kaynaklar: [URF](https://doi.org/10.1198/106186006X94072),
 [PAM](https://stat.ethz.ch/R-manual/R-devel/library/cluster/html/pam.html),
 [Gower](https://stat.ethz.ch/R-manual/R-devel/library/cluster/html/daisy.html),
-[K-Prototypes](https://github.com/nicodv/kmodes),
+[Native PAM](https://python-kmedoids.readthedocs.io/en/stable/),
 [ARI](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.adjusted_rand_score.html).
 '''
     (out/'METODOLOJI.md').write_text(method,encoding='utf-8')
@@ -169,6 +165,7 @@ Kaynaklar: [URF](https://doi.org/10.1198/106186006X94072),
     requirements=parent/'requirements_kumeleme.txt'
     if not requirements.exists():requirements=parent/'requirements.txt'
     shutil.copy2(requirements,out/'code/requirements.txt')
+    if not package:return
     archive=out.parent/(out.name+'.zip')
     with ZipFile(archive,'w',ZIP_DEFLATED) as z:
         for p in sorted(out.rglob('*')):

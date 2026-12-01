@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "usage_mode": "development",
+  "base_config": "dea_v4.json",
+  "methods": ["ccr", "bcc", "sbm", "order_m"],
+  "order_m_sizes": [5, 10, 20],
+  "validation_periods": ["2026-10", "2026-11"],
+  "evaluation_periods": ["2026-12"],
+  "seed": 20261124,
+  "perturbation_repeats": 20,
+  "relative_perturbation": 0.01,
+  "stable_profile_relative_change": 0.05,
+  "minimum_temporal_pairs_per_cluster": 5,
+  "minimum_unique_scores_per_cluster": 3,
+  "maximum_tie_share_per_cluster": 0.60,
+  "score_rounding_decimals": 6,
+  "weights": {"temporal_stability": 0.35, "local_stability": 0.25, "peer_stability": 0.25, "discrimination": 0.15},
+  "review_thresholds": {"local_score_p95": 0.03, "peer_score_max": 0.10},
+  "incumbent": "ccr",
+  "minimum_gain": 0.01
+}

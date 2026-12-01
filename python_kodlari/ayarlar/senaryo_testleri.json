@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "description": "Önceden tanımlı çoklu veri entegrasyon senaryoları; kalite eşiklerine göre veri ayarı yapılmaz",
+  "source": "../../outputs/banka_test_verisi_v4",
+  "profile": "technical",
+  "cases": [
+    {"id":"reference_200","kind":"reference","branches":200,"seed":20261125,"expected":"valid","family":"referans"},
+    {"id":"generated_control","kind":"standard","branches":200,"seed":20261125,"expected":"valid","family":"referans"},
+    {"id":"scale_100","kind":"standard","branches":100,"seed":20261125,"expected":"valid","family":"ölçek"},
+    {"id":"scale_900","kind":"standard","branches":900,"seed":20261125,"expected":"valid","family":"ölçek"},
+    {"id":"profile_skew_a","kind":"profile_skew","branches":200,"seed":20261125,"expected":"valid","family":"müşteri profili"},
+    {"id":"profile_skew_b","kind":"profile_skew","branches":200,"seed":20261126,"expected":"valid","family":"müşteri profili"},
+    {"id":"monthly_events","kind":"monthly_events","branches":200,"seed":20261125,"expected":"valid","family":"aylık hareket"},
+    {"id":"zero_balance","kind":"zero_balance","branches":200,"seed":20261125,"expected":"valid","family":"ürün"},
+    {"id":"tail","kind":"tail","branches":200,"seed":20261125,"expected":"valid","family":"ürün"},
+    {"id":"schema_renamed","kind":"schema_renamed","branches":200,"seed":20261125,"expected":"valid","family":"şema"},
+    {"id":"optional_missing","kind":"optional_missing","branches":200,"seed":20261125,"expected":"valid","family":"şema"},
+    {"id":"small_capacity","kind":"standard","branches":24,"seed":20261125,"expected":"capacity_stop","family":"kapasite"},
+    {"id":"invalid_duplicate","kind":"invalid_duplicate","branches":200,"seed":20261125,"expected":"duplicate_branch_month","family":"hatalı veri"},
+    {"id":"invalid_missing_field","kind":"invalid_missing_field","branches":200,"seed":20261125,"expected":"missing_required_field","family":"hatalı veri"},
+    {"id":"invalid_negative","kind":"invalid_negative","branches":200,"seed":20261125,"expected":"negative_value","family":"hatalı veri"},
+    {"id":"invalid_missing_branch","kind":"invalid_missing_branch","branches":200,"seed":20261125,"expected":"incomplete_branch_coverage","family":"hatalı veri"}
+  ]
+}

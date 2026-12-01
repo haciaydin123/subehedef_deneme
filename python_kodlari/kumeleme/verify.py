@@ -57,7 +57,7 @@ def verify(out):
             distance=np.sqrt(np.maximum(0,1-(leaves[:,None,:]==bundle['medoid_leaves'][None,:,:]).mean(axis=2)))
             got=distance.argmin(axis=1)
         elif item['method']=='gower_kmedoids':
-            d=np.zeros((len(frame),bundle['k']))
+            d=np.zeros((len(frame),len(bundle['medoid_indices'])))
             for j in range(num.shape[1]):d+=np.abs(num[:,j,None]-bundle['medoid_numeric'][None,:,j])
             for j in range(cat.shape[1]):d+=(cat[:,j,None]!=bundle['medoid_categorical'][None,:,j])
             got=d.argmin(axis=1)
@@ -72,16 +72,17 @@ def verify(out):
         return counts,score
     for row in candidates:
         bundle=bundles[row['model_id']];p=audit[audit.model_id.eq(row['model_id'])]
+        assert row.get('effective_medoid_count',len(bundle['medoid_indices']))==len(bundle['medoid_indices'])
         labels=p.cluster.to_numpy();d=np.load(out/'distances'/f'{group_key(row["group"])}__common_gower.npy')
         counts,score=cluster_metrics(labels,d,row['k'])
         assert counts.tolist()==row['cluster_sizes']
         assert row['size_feasible']==bool(len(np.unique(labels))==row['k'] and counts.min()>=config['min_cluster_size'])
         if score is None:assert row['common_gower_silhouette'] is None
         else:np.testing.assert_allclose(score,row['common_gower_silhouette'],atol=1e-12,rtol=0)
-        if row['method']!='kprototypes':
-            native=np.load(out/'distances'/f'{group_key(row["group"])}__{row["method"]}.npy')
-            assert np.allclose(native,native.T) and np.allclose(np.diag(native),0)
-            np.testing.assert_allclose(native[:,bundle['medoid_indices']].min(axis=1).sum(),row['native_objective'],atol=1e-10,rtol=0)
+        assert bundle['medoid_backend']=='kmedoids.pam'
+        native=np.load(out/'distances'/f'{group_key(row["group"])}__{row["method"]}.npy')
+        assert np.allclose(native,native.T) and np.allclose(np.diag(native),0)
+        np.testing.assert_allclose(native[:,bundle['medoid_indices']].min(axis=1).sum(),row['native_objective'],atol=1e-10,rtol=0)
     for row in selected:
         pool=[r for r in candidates if r['group']==row['group'] and r['method']==row['method']]
         good=[r for r in pool if r['size_feasible'] and r['converged'] and r['common_gower_silhouette'] is not None]

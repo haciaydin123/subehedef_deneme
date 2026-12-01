@@ -93,7 +93,7 @@ def run(source,config_path,output=None):
     # Freeze the decision before any evaluation-period calculation.
     save(out/'decision.json',decision);save(out/'candidate_scores.json',candidates)
     save(out/'source_evidence.json',evidence)
-    table(out/'candidate_scores.csv',[{k:c[k] for k in ['candidate_id','method','feature_ratio','feature_count','bank_clusters','applicable','qualified','score']}|{k:c['metrics'].get(k) for k in config['weights']}|{'worst_group_silhouette':c['metrics'].get('worst_group_silhouette'),'failed_gates':'; '.join(c['reasons'])} for c in candidates])
+    table(out/'candidate_scores.csv',[{k:c[k] for k in ['candidate_id','method','feature_ratio','feature_count','bank_clusters','applicable','qualified','score']}|{k:c['metrics'].get(k) for k in config['weights']}|{'feature_profile':c.get('feature_profile_label'), 'allocation':'; '.join(f'{g}: {k}' for g,k in sorted(c['k_by_group'].items())), 'worst_group_silhouette':c['metrics'].get('worst_group_silhouette'),'failed_gates':'; '.join(c['reasons'])} for c in candidates])
     geographic=[{'candidate_id':c['candidate_id'],'case_id':c['case_id'],'method':c['method'],**g} for c in candidates for g in c['group_quality']]
     save(out/'geographic_quality.json',geographic);table(out/'geographic_quality.csv',geographic)
     gates=[{'candidate_id':c['candidate_id'],**g} for c in candidates for g in c['gates']];save(out/'gates.json',gates);table(out/'gates.csv',gates)
@@ -130,7 +130,7 @@ def run(source,config_path,output=None):
     (out/'SONUCLAR.md').write_text(f"# Otomatik ana kümeleme modeli seçimi\n\n{description}\n\nSeçim: {', '.join(config['validation_periods'])}. Referans: {manifest['reference_period']}. Ayrı geçmiş dönem kontrolü: {', '.join(config['evaluation_periods'])}. Bu aylar daha önce incelendi; dokunulmamış test değildir.\n\n{sum(c['qualified'] for c in candidates)} uygun aday / {sum(c['applicable'] for c in candidates)} uygulanabilir aday. Tek yöntem ve senaryo bütün göstergeler ve coğrafi gruplar için ortaktır; bölgesel modeller ayrı fit edilmiştir.\n\nAralık sonuçları: {json.dumps(evaluation,ensure_ascii=False)}\n\nBu puan doğruluk yüzdesi değildir. Sentetik pilot sonucu gerçek banka başarısını göstermez. DEA ve hedef dağıtımı yapılmadı.\n",encoding='utf-8')
     (out/'METODOLOJI.md').write_text('''# Ana kümeleme modeli seçimi
 
-Aday, yöntem + orijinal alan seçim oranı + banka toplam küme sayısı birleşimidir. URF korunması zorunlu değildir. Tek ortak aday seçilir; coğrafi grupların kendi referans modelleri korunur.
+Aday, yöntem + alan seti + banka toplam küme sayısı + coğrafi dağılım birleşimidir. Alan seti önem oranı, bütün alanlar veya aile başına sınırlı bir alternatif olabilir. URF korunması zorunlu değildir. Tek ortak aday seçilir; coğrafi grupların kendi referans modelleri korunur.
 
 Referans ay modelleri yeniden eğitilmez. Seçimde yalnızca config.json içindeki validation_periods ve referans ay tohum/alt örneklem tekrarları kullanılır. Evaluation ayları karar dosyası yazıldıktan sonra raporlanır; seçime, elemelere veya puana girmez. Bu çalışmanın ayları daha önce incelendiğinden evaluation dokunulmamış test değildir. Değişken seçimi ve kaynak veri geçmişi önceki çalışmaya aittir; yeni uçtan uca test iddiası yoktur.
 

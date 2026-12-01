@@ -105,7 +105,7 @@ kümeleme dosyalarını kontrol eder. Bu işlem kümeleme çalıştırmaz.
     for path in Path(__file__).parent.glob('*.py'):shutil.copy2(path,code/path.name)
     code_parent=Path(__file__).resolve().parent.parent
     shutil.copy2(code_parent/'dinamik_feature_selection.py',out/'code/dinamik_feature_selection.py')
-    requirements=code_parent/'requirements_flaml.txt'
+    requirements=code_parent/'requirements_optuna.txt'
     if not requirements.exists():requirements=code_parent/'requirements.txt'
     shutil.copy2(requirements,out/'code/requirements.txt')
     if (Path(__file__).parent/'README.md').exists():shutil.copy2(Path(__file__).parent/'README.md',code/'README.md')

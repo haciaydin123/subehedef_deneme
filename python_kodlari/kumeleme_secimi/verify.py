@@ -62,7 +62,7 @@ def verify(run):
         passed['worst_group_refit_ari']=min(v['refit_ari'] for v in by_group.values())>=t['worst_group_refit_ari']
         assert {g['name']:g['passed'] for g in candidate['gates']}==passed
         assert candidate['qualified']==all(passed.values())
-    ranked=sorted((c for c in candidates if c['qualified']),key=lambda c:(-c['score'],c['bank_clusters'],c['feature_count'],c['candidate_id']))
+    ranked=sorted((c for c in candidates if c['qualified'] and (not cfg.get('required_method') or c['method']==cfg['required_method'])),key=lambda c:(-c['score'],c['bank_clusters'],c['feature_count'],c['candidate_id']))
     expected=ranked[0] if ranked else None
     incumbent=next((c for c in ranked if c['candidate_id']==cfg.get('incumbent')),None)
     if incumbent and expected['score']-incumbent['score']<cfg['minimum_gain']:expected=incumbent

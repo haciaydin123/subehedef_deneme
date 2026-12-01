@@ -18,7 +18,7 @@ def save(path,rows):
 def next_month(period):
     y,m=map(int,period.split('-'));return f'{y+(m==12):04d}-{m%12+1:02d}'
 
-def run(source,out):
+def run(source,out,validation_months=3,test_months=3):
     m=json.loads((source/'manifest.json').read_text());assert m['version']==4 and all(m['checks'].values())
     hashes={}
     for name in ['sube_model_girdileri_aylik.csv','sube_stok_mutabakat.csv','sube_aylik.csv']:
@@ -28,9 +28,20 @@ def run(source,out):
     reconciliation={(r['donem'],r['sube_id'],r['gosterge']):r for r in read(source/'sube_stok_mutabakat.csv')}
     by_branch={}
     for row in snapshots:by_branch.setdefault(row['sube_id'],[]).append(row)
+    if not by_branch:raise ValueError('No branches in monthly source')
+    periods=sorted({r['donem'] for r in snapshots})
+    if periods!=[next_month(periods[i-1]) if i else periods[0] for i in range(len(periods))]:
+        raise ValueError('Source months must be contiguous')
+    for bid,series in by_branch.items():
+        if sorted(r['donem'] for r in series)!=periods:raise ValueError('Incomplete or duplicate branch history: '+bid)
+    label_periods=periods[3:]
+    if min(validation_months,test_months)<1 or len(label_periods)<=validation_months+test_months:
+        raise ValueError('Not enough months for nonoverlapping train/validation/test')
+    test_start=label_periods[-test_months]
+    validation_start=label_periods[-test_months-validation_months]
     data=[];future=[]
     for bid,series in sorted(by_branch.items()):
-        series.sort(key=lambda r:r['donem']);assert len(series)==26
+        series.sort(key=lambda r:r['donem'])
         for i,raw in enumerate(series):
             if i<2:continue
             period=raw['donem'];target_period=next_month(period)
@@ -50,12 +61,13 @@ def run(source,out):
                 rec=reconciliation[(period,bid,target)]
                 row[target+'_devir_net_degisim_tl']=int(rec['devir_net_degisim_kurus'])/100
                 row[target+'_devir_haric_net_degisim_tl']=int(rec['devir_haric_net_degisim_kurus'])/100
-                if i<25:row['y_'+target+'_tl']=float(series[i+1][col])
-            row['split']='FORECAST' if i==25 else 'TRAIN' if target_period<='2026-06' else 'VALIDATION' if target_period<='2026-09' else 'TEST'
-            (future if i==25 else data).append(row)
+                if i<len(series)-1:row['y_'+target+'_tl']=float(series[i+1][col])
+            row['split']='FORECAST' if i==len(series)-1 else 'TRAIN' if target_period<validation_start else 'VALIDATION' if target_period<test_start else 'TEST'
+            (future if i==len(series)-1 else data).append(row)
     data.sort(key=lambda r:(r['hedef_donemi'],r['sube_id']));future.sort(key=lambda r:r['sube_id'])
     counts={split:sum(r['split']==split for r in data) for split in ['TRAIN','VALIDATION','TEST']}
-    assert counts=={'TRAIN':3400,'VALIDATION':600,'TEST':600} and len(future)==200
+    n=len(by_branch)
+    assert counts=={'TRAIN':n*(len(label_periods)-validation_months-test_months),'VALIDATION':n*validation_months,'TEST':n*test_months} and len(future)==n
     folder=out/'veri';folder.mkdir(parents=True,exist_ok=True)
     for split in counts:save(folder/(split.lower()+'.csv'),[r for r in data if r['split']==split])
     save(folder/'tum_etiketli_veri.csv',data);save(folder/'ocak2027_tahmin_girdisi.csv',future)

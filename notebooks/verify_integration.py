@@ -26,7 +26,7 @@ def main():
     args=parser.parse_args()
     files=delivery_files()
     books=[p for name,p in files if p.suffix=='.ipynb']
-    assert len(books)==11
+    assert len(books)==json.loads((ROOT/'notebooks/integration_manifest.json').read_text())['notebook_count']
     for _,p in files:
         if p.suffix=='.py':ast.parse(p.read_text(),filename=str(p))
     for p in books:
@@ -58,15 +58,15 @@ def main():
             assert len(matches)==1,(filename,old)
             matches[0].source=matches[0].source.replace(old,new)
         NotebookClient(b,timeout=600,kernel_name=args.kernel,
-                       resources={'metadata':{'path':str(project/'notebooks')}}).execute()
+                       resources={'metadata':{'path':str(project/'notebooks'/Path(filename).parent)}}).execute()
         executed+=1
-        out=target/((label or Path(filename).stem)+'.ipynb')
+        out=target/((label or filename.removesuffix('.ipynb').replace('/','__'))+'.ipynb')
         nbformat.write(b,out)
         print('PASS:',label or filename,flush=True)
         return b
 
     # Kaynak kod tesliminin varsayılan açılışı hiçbir veri/model üretmemeli.
-    for p in books:execute(p.name)
+    for p in books:execute(str(p.relative_to(ROOT/'notebooks')))
     assert not (project/'outputs').exists()
     assert not (project/'model_dashboard').exists()
 
@@ -145,9 +145,61 @@ print('PASS: dataframe_copy_decimal_identity_and_versioning')
                    resources={'metadata':{'path':str(project/'notebooks')}}).execute()
     executed+=1
     print(streams(helper),flush=True)
+    # Yeni orijinal sıra: ayrı kernel'ler aynı çalışma kimliği üzerinden kaynak
+    # aşamalarını ve ana matrisi devralır. Banka bağlantısı olmadan yalnız sorgu
+    # sonucu arayüzü denenir; bu veri eğitim/kalite performansı için kullanılmaz.
+    periods=['2026-11','2026-12']
+    tables={n:[] for n in ['demografik','calisan','sube_evreni','urun_evreni',
+            'gerceklesme','memzuc','kkb','maas','bolge_rekabet','banka_kontrol']}
+    products=[('TL_VADESIZ_ORT','TL_VADESIZ'),('TL_VADELI_ORT','TL_VADELI'),('KREDI_ORT','KMH')]
+    for month in periods:
+        for hp in ['HAVUZ','PORTFOY']:
+            for gst,gst2 in products:
+                tables['urun_evreni'].append(dict(donem=month,hp=hp,gst=gst,gst2=gst2,is_birimi='BIREYSEL'))
+        for bid,geo in [('001','UC_BUYUK_IL'),('002','DIGER_ILLER')]:
+            base=dict(sube_id=bid,donem=month,is_birimi='BIREYSEL')
+            tables['sube_evreni'].append(dict(base,buyuk_sehir_grubu=geo))
+            tables['calisan'].append(dict(base,personel_fte='3.5'))
+            tables['bolge_rekabet'].append(dict(base,rakip_sube_sayisi='2'))
+            tables['banka_kontrol'].append(dict(base,tl_vadesiz_ort_bakiye_tl='200.20',tl_vadeli_ort_bakiye_tl='200.20',kredi_ort_bakiye_tl='200.20'))
+            for hp in ['HAVUZ','PORTFOY']:
+                row=dict(base,hp=hp)
+                tables['demografik'].append(dict(row,musteri_sayisi='10',musteri_gun='300',ortalama_yas='40'))
+                tables['memzuc'].append(dict(row,memzuc_limit_tl='1000.00',memzuc_risk_tl='100.00'))
+                tables['kkb'].append(dict(row,kkb_skoru_ort='1500'))
+                tables['maas'].append(dict(row,maas_musterisi_sayisi='3',maas_promosyon_tutari_tl='20.50'))
+                for gst,gst2 in products:
+                    tables['gerceklesme'].append(dict(row,gst=gst,gst2=gst2,gerceklesme_ort_bakiye_tl='100.10'))
+    fixture=target/'source_query_fixture.json'
+    fixture.write_text(json.dumps(tables))
+    execute('orijinal_akis/00_baslangic.ipynb',{
+        'YENI_CALISMA_AC = False':'YENI_CALISMA_AC = True',
+        '"start_period": "2024-11"':'"start_period": "2026-11"'},'original_order_start')
+    groups=[('01_demografik.ipynb',['demografik']),('02_calisan.ipynb',['calisan']),
+            ('05a_ara_kaynaklar.ipynb',['sube_evreni','urun_evreni','gerceklesme','memzuc','kkb','maas','bolge_rekabet','banka_kontrol'])]
+    for filename,names in groups:
+        injected=('VERIYI_CEK = True\nimport json\n'
+                  f'_fixtures=json.loads(Path({str(fixture)!r}).read_text())\n'
+                  f'KAYNAK_DATAFRAMELERI={{n:pd.DataFrame(_fixtures[n]) for n in {names!r}}}')
+        execute('orijinal_akis/'+filename,{'VERIYI_CEK = False':injected},'original_order_'+Path(filename).stem)
+    execute('orijinal_akis/05b_ana_matris.ipynb',{'MATRISI_HAZIRLA = False':'MATRISI_HAZIRLA = True'},'original_order_matrix')
+    work_parent=project/'outputs/jupyter/orijinal_akis'
+    work_run=work_parent/json.loads((work_parent/'latest.json').read_text())['run_id']
+    matrix_parent=work_run/'stages/05b_ana_matris'
+    matrix=matrix_parent/json.loads((matrix_parent/'latest.json').read_text())['run_id']
+    matrix_report=json.loads((matrix/'report.json').read_text())
+    assert matrix_report['rows']==24 and matrix_report['branches']==2 and matrix_report['scopes']==12
+    assert all(matrix_report['checks'].values()) and matrix_report['independent_bank_reconciliation']
+    execute('orijinal_akis/06_grid_search.ipynb',label='original_order_grid_preview_no_training')
+    for filename in ['07_dea.ipynb','07bucuk_hedef.ipynb']:
+        b=execute('orijinal_akis/'+filename,label='original_order_'+Path(filename).stem+'_explicit_pending')
+        # rich display yerine kaynak sözleşmesi de bu aşamaların hesap yapmadığını açıkça yazar.
+        assert 'henüz' in b.cells[0].source
+    assert not (work_run/'stages/06_grid').exists()
     proof.update(real_kernel='passed',executed_cases=executed,code_only_preview_no_writes=True,
                  dataframe_source='passed',mixed_business='expected_rejection',
-                 common_bank_calculation='passed',verification_directory=str(target))
+                 common_bank_calculation='passed',original_order_dataframe_chain='passed',
+                 downstream_scoped_connectors='explicit_pending',verification_directory=str(target))
     (target/'proof.json').write_text(json.dumps(proof,ensure_ascii=False,indent=2))
     print(json.dumps(proof,ensure_ascii=False,indent=2))
 

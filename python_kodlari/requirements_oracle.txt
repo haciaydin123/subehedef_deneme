@@ -1,0 +1,2 @@
+# Yalnız Oracle bağlantısı açılacak ortam için; mevcut cx_Oracle bağlantısı da kullanılabilir.
+oracledb>=2

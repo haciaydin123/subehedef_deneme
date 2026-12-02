@@ -1,0 +1,10 @@
+-- SORGUNUZU_BURAYA_EKLEYIN
+-- Kaynak: urun_donem_kontrolu; bağlantı takma adı: psand.
+-- Bu dosya henüz bankanın gerçek sorgusu değildir. Tablo/join bilgisi uydurulmadı.
+-- Bankadaki SELECT/WITH SELECT sorgusunu buraya taşıyın; DDL/DML betiği eklemeyin.
+-- Oracle bind'ları: :baslangic_tarihi (dahil), :bitis_tarihi_haric (hariç).
+-- Zorunlu çıktı alanları (alias veya column_mapping ile eşleyin): sube_id, donem, hp, gst, gst2, kontrol_aylik_ortalama_tl, is_birimi.
+-- Beklenen tekil anahtar: sube_id, donem, hp, gst, gst2.
+-- donem YYYY-MM; bütün kaynak satırları is_birimi=BIREYSEL olmalı.
+-- Kimlikler dizge; TL NUMBER tutarları Decimal olarak alınır. Eksik satır sıfır değildir.
+-- Dönem aralığı bağlı değer olarak gönderilir; SQL'e f-string/format ile yazılmaz.

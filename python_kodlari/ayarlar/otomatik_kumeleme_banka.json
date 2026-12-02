@@ -1,0 +1,31 @@
+{
+  "validation_periods": [
+    "2026-10",
+    "2026-11"
+  ],
+  "evaluation_periods": [
+    "2026-12"
+  ],
+  "weights": {
+    "silhouette": 0.3,
+    "refit_ari": 0.3,
+    "subsample_ari": 0.25,
+    "seed_ari": 0.15
+  },
+  "thresholds": {
+    "min_cluster_size": 12,
+    "silhouette": 0.1,
+    "refit_ari": 0.6,
+    "subsample_ari": 0.6,
+    "seed_ari": 0.6,
+    "worst_group_refit_ari": 0.4,
+    "worst_group_silhouette": 0.1
+  },
+  "dea_coverage": {
+    "base_config": "dea_banka.json",
+    "input_audit_config": "dea_girdi_kontrol_banka.json",
+    "require_full_coverage": true
+  },
+  "incumbent": null,
+  "minimum_gain": 0.02
+}

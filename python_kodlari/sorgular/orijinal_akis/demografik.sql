@@ -1,0 +1,11 @@
+-- SORGUNUZU_BURAYA_EKLEYIN
+-- Kaynak: demografik; bağlantı takma adı: verimprd.
+-- Bu dosya henüz bankanın gerçek sorgusu değildir. Tablo/join bilgisi uydurulmadı.
+-- Bankadaki SELECT/WITH SELECT sorgusunu buraya taşıyın; DDL/DML betiği eklemeyin.
+-- Oracle bind'ları: :baslangic_tarihi (dahil), :bitis_tarihi_haric (hariç).
+-- Zorunlu çıktı alanları (alias veya column_mapping ile eşleyin): sube_id, donem, hp, musteri_sayisi, musteri_gun, is_birimi.
+-- Beklenen tekil anahtar: sube_id, donem, hp.
+-- donem YYYY-MM; bütün kaynak satırları is_birimi=BIREYSEL olmalı.
+-- Kimlikler dizge; TL NUMBER tutarları Decimal olarak alınır. Eksik satır sıfır değildir.
+-- Dönem aralığı bağlı değer olarak gönderilir; SQL'e f-string/format ile yazılmaz.
+-- Özellikler ilgili HP kitlesinden özetlenmeli; oranları ağırlıksız tekrar ortalamayın.

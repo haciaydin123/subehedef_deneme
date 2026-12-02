@@ -26,7 +26,7 @@ def delivery_files(root=ROOT):
         rel=Path(name)
         allowed=rel.parts and rel.parts[0] in {'notebooks','python_kodlari'}
         if (not allowed or rel.is_absolute() or '..' in rel.parts or
-                rel.suffix not in {'.py','.ipynb','.json','.txt','.md'} or
+                rel.suffix not in {'.py','.ipynb','.json','.txt','.md','.sql'} or
                 {'__pycache__','.ipynb_checkpoints','tests'}.intersection(rel.parts)):
             raise ValueError('Kod teslimi dışında dosya: '+name)
         path=root/rel

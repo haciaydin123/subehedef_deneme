@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "business_unit": "BIREYSEL",
+  "sql_directory": "../sorgular/orijinal_akis",
+  "model_config": "hp_gst_gst2_banka.json",
+  "merge_sources": [
+    "demografik",
+    "calisan",
+    "memzuc",
+    "kkb",
+    "maas",
+    "bolge_rekabet"
+  ],
+  "reconciliation_tolerance_tl": "0.01",
+  "indicator_mapping": [
+    {
+      "gst": "TL_VADESIZ_ORT",
+      "bank_field": "tl_vadesiz_ort_bakiye_tl"
+    },
+    {
+      "gst": "TL_VADELI_ORT",
+      "bank_field": "tl_vadeli_ort_bakiye_tl"
+    },
+    {
+      "gst": "KREDI_ORT",
+      "bank_field": "kredi_ort_bakiye_tl"
+    }
+  ],
+  "sources": {
+    "demografik": {
+      "stage": "01_demografik",
+      "enabled": true,
+      "connection": "verimprd",
+      "sql_file": "demografik.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem",
+        "hp"
+      ],
+      "required": [
+        "musteri_sayisi",
+        "musteri_gun"
+      ],
+      "nonnegative": [
+        "musteri_sayisi",
+        "musteri_gun"
+      ]
+    },
+    "calisan": {
+      "stage": "02_calisan",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "calisan.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem"
+      ],
+      "required": [
+        "personel_fte"
+      ],
+      "nonnegative": [
+        "personel_fte"
+      ]
+    },
+    "urun_donem_kontrolu": {
+      "stage": "04_donemsellik",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "urun_donem_kontrolu.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem",
+        "hp",
+        "gst",
+        "gst2"
+      ],
+      "required": [
+        "kontrol_aylik_ortalama_tl"
+      ],
+      "nonnegative": [
+        "kontrol_aylik_ortalama_tl"
+      ]
+    },
+    "sube_evreni": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "sube_evreni.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem"
+      ],
+      "required": [
+        "buyuk_sehir_grubu"
+      ],
+      "nonnegative": [],
+      "allowed_values": {
+        "buyuk_sehir_grubu": [
+          "UC_BUYUK_IL",
+          "DIGER_ILLER"
+        ]
+      }
+    },
+    "urun_evreni": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "urun_evreni.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "donem",
+        "hp",
+        "gst",
+        "gst2"
+      ],
+      "required": [],
+      "nonnegative": []
+    },
+    "gerceklesme": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "gerceklesme.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem",
+        "hp",
+        "gst",
+        "gst2"
+      ],
+      "required": [
+        "gerceklesme_ort_bakiye_tl"
+      ],
+      "nonnegative": [
+        "gerceklesme_ort_bakiye_tl"
+      ]
+    },
+    "memzuc": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "memzuc.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem",
+        "hp"
+      ],
+      "required": [
+        "memzuc_limit_tl",
+        "memzuc_risk_tl"
+      ],
+      "nonnegative": [
+        "memzuc_limit_tl",
+        "memzuc_risk_tl"
+      ]
+    },
+    "kkb": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "kkb.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem",
+        "hp"
+      ],
+      "required": [
+        "kkb_skoru_ort"
+      ],
+      "nonnegative": [
+        "kkb_skoru_ort"
+      ]
+    },
+    "maas": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "maas.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem",
+        "hp"
+      ],
+      "required": [
+        "maas_musterisi_sayisi",
+        "maas_promosyon_tutari_tl"
+      ],
+      "nonnegative": [
+        "maas_musterisi_sayisi",
+        "maas_promosyon_tutari_tl"
+      ]
+    },
+    "bolge_rekabet": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "bolge_rekabet.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem"
+      ],
+      "required": [
+        "rakip_sube_sayisi"
+      ],
+      "nonnegative": [
+        "rakip_sube_sayisi"
+      ]
+    },
+    "banka_kontrol": {
+      "stage": "05a_ara_kaynaklar",
+      "enabled": true,
+      "connection": "psand",
+      "sql_file": "banka_kontrol.sql",
+      "binds": [
+        "baslangic_tarihi",
+        "bitis_tarihi_haric"
+      ],
+      "normalize_columns": "lower",
+      "column_mapping": {},
+      "keys": [
+        "sube_id",
+        "donem"
+      ],
+      "required": [
+        "tl_vadesiz_ort_bakiye_tl",
+        "tl_vadeli_ort_bakiye_tl",
+        "kredi_ort_bakiye_tl"
+      ],
+      "nonnegative": [
+        "tl_vadesiz_ort_bakiye_tl",
+        "tl_vadeli_ort_bakiye_tl",
+        "kredi_ort_bakiye_tl"
+      ]
+    }
+  }
+}

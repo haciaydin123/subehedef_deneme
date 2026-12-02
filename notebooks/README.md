@@ -1,3 +1,62 @@
+# Oracle ile orijinal iş sırasına göre kullanım
+
+**Güncel başlangıç:** [orijinal_akis/00_baslangic.ipynb](orijinal_akis/00_baslangic.ipynb).
+Yeni veri çekme akışı aynı klasördeki açıklamalı notebooklara ayrıldı:
+
+| Sıra | Notebook | İş |
+| --- | --- | --- |
+| 00 | Başlangıç | Dönem, dondurulmuş sorgu/ayar/kod ve yeni çalışma |
+| 01 | Demografik | Gerçek HP kitlesinin müşteri özetini sorgudan al |
+| 02 | Çalışan | Çalışan/görev kapasitesi özetini sorgudan al |
+| 04 | Dönemsellik | Bağımsız ürün/dönem incelemesi; ana matrisi beslemez |
+| 05a | Ara kaynaklar | Gerçekleşme, memzuç, KKB, maaş, rekabet ve bağımsız evrenleri al |
+| 05b | Ana matris | Kaynakları çoğalmadan birleştir; tam şube/ürün kapsamı ve banka toplamını doğrula |
+| 06 | Grid search | Birleşmiş matrisi mevcut bağımsız hücre seçimi/kümelemesine ver |
+| 07 | DEA hazırlığı | Yeni kırılımlı DEA bağlayıcısının eksik olduğunu ve önkoşulları gösterir |
+| 07buçuk | Hedef hazırlığı | Yeni DEA/dağıtım bağlantısının eksik olduğunu gösterir |
+
+01/02/05a sorguları bankanın mevcut SELECT'lerinden uyarlanacaktır. Dosyalar
+`python_kodlari/sorgular/orijinal_akis/` altındadır; halen **doldurulmamış şablondur**.
+Tablo, kolon ve join bilgileri tahmin edilmedi. Sürücü mevcut `oracledb` veya
+`cx_Oracle` bağlantısını kullanır; bağlantı/kimlik bilgisi dosyaya yazılmaz.
+Yeni oracledb kurulumu gereken ortam için `requirements_oracle.txt` ayrıdır.
+
+Sorgularda Oracle `:baslangic_tarihi` / `:bitis_tarihi_haric` bind değerleri
+kullanılır; tarih/değerler SQL'e formatlanmaz. NUMBER alanları cursor'a özel
+Decimal işleyicisiyle alınır. Kaynak SELECT'ini önceden çalıştırdıysanız aynı
+DataFrame arayüzü kullanılabilir. Sürücünün bind/Decimal davranışları:
+[Oracle resmi belgesi](https://python-oracledb.readthedocs.io/en/stable/user_guide/sql_execution.html).
+Canlı banka bağlantısı/sorgusu bu geliştirmede denenmedi.
+
+Kaynak sözleşmeleri `ayarlar/orijinal_veri_akisi.json` içindedir. Her kaynak için
+anahtarlar, alan eşleştirmesi, bağlantı takma adı ve açık enabled durumu bulunur.
+Demografi varsayılan şube × ay × HP; çalışan şube × ay; gerçekleşme şube × ay × HP × GST × GST2'dir.
+Bankanın eski segment satırlarını bu özet düzeylerine getirirken sayım/toplam ile
+oran/ortalamaların doğru ağırlıklandırılması sorguda netleştirilecektir; adaptör
+bu işlemi sessizce yapmaz. Bireysel kapsam her kaynakta doğrulanır.
+
+`sube_evreni`, `urun_evreni` ve `banka_kontrol` bağımsız sorgulardır. Kayıp bir
+ürünü/şubeyi gözlenen verinin kendisinden türetip gizlemeyin. Bütün kaynaklar talep
+edilen aylara ilişkin kesit sunmalıdır. Gerçek sıfırlar kaynakta açık satırla gelir.
+Join anahtarları tekildir; çoğalma, eksik/fazla anahtar, karma iş birimi ve banka
+mutabakatı hataları kesin duruştur. 0,01 TL mutabakat toleransı açık politika
+parametresidir; müşteri/şube çıkarmaya izin vermez.
+
+Her çalışma ve yeniden çekim benzersiz klasöre kaydedilir. Üst kaynak yenilenince
+bağlı eski matris/grid tarihsel olur; yeni hesapta kullanılması engellenir.
+Kod, sorgu, ayar ve veri hash'leri aynı çalışma kaydındadır. 05a'da bankaya DDL
+veya drop/create gönderilmez; ara çıktılar yerelde sürümlenir.
+
+**Model tercihlerimiz korunur:** yalnız bireysel, bağımsız il × HP × GST × GST2,
+ortak yöntem ailesi, mevcut kalite eşikleri ve %50 / yalnız yukarı hedef politikası.
+07 ve 07buçuk için yeni kırılımlı hesaplayıcı henüz bağlanmadı; eski DEA/hedefler
+bu akışın sonucu değildir. Bu düzenleme veri alma–ana matris–grid girişini hazırlar.
+
+Aşağıdaki eski rehber, önceden hazırlanmış bir panelden çalışan kısa giriş ve
+önceki toplam-şube deneylerini açıklar. Yeni veri çekme için yukarıdaki sırayı kullanın.
+
+---
+
 # Jupyter ile adım adım entegrasyon
 
 Bu teslim notebooklar, çağırdıkları ortak Python modülleri, JSON ayarları ve
